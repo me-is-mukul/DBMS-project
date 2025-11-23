@@ -8,6 +8,9 @@ import random
 import string
 from colorama import Fore, Style, init
 import dotenv
+import warnings
+warnings.filterwarnings("ignore", category=DeprecationWarning)
+
 
 # Load environment
 dotenv.load_dotenv()
@@ -172,7 +175,7 @@ def generate_song_id():
 
 def generate_playlist_id():
     # try DB function first, else fallback
-    val = scalar_function_call("SELECT GeneratePlaylistID()")
+    val = scalar_function_call("SELECT gen_playlist_id()")
     return val or f"PL_{int(time.time())}"
 
 

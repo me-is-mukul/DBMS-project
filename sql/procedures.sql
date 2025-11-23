@@ -4,6 +4,7 @@ DROP PROCEDURE IF EXISTS CreatePlaylist;
 DROP PROCEDURE IF EXISTS AddSongToPlaylist;
 DROP PROCEDURE IF EXISTS DeletePlaylist;
 DROP PROCEDURE IF EXISTS GetFollowedArtists;
+DROP PROCEDURE IF EXISTS GetAllSongs;
 DROP PROCEDURE IF EXISTS GetAllArtists;
 DROP PROCEDURE IF EXISTS FollowArtist;
 DROP PROCEDURE IF EXISTS UnfollowArtist;
@@ -26,6 +27,16 @@ BEGIN
     SELECT *
     FROM `User`
     WHERE user_id = uid;
+END $$
+
+DELIMITER $$
+-- ============================================================
+-- Get all songs
+-- ============================================================
+CREATE PROCEDURE GetAllSongs()
+BEGIN
+    SELECT *
+    FROM `Song`;
 END $$
 
 
