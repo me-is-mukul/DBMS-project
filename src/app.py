@@ -193,20 +193,70 @@ def startup_menu():
         clear()
         print(Fore.CYAN + "===== MUSIC SYSTEM =====" + Style.RESET_ALL)
         print("1) Login as User")
-        print("2) Admin (View Table Insights)")
-        print("3) Exit")
+        print("2) Create new user")
+        print("3) Admin (View Table Insights)")
+        print("4) Exit")
         choice = input("Enter choice: ").strip()
         if choice == "1":
             user_login()
         elif choice == "2":
-            admin_menu()
+            create_user()
         elif choice == "3":
+            admin_menu()
+        elif choice == "4":
             clear()
             print(Fore.GREEN + "Goodbye!" + Style.RESET_ALL)
             sys.exit(0)
         else:
             print(Fore.RED + "Invalid choice!" + Style.RESET_ALL)
             time.sleep(1)
+
+# ---------- User creation ----------
+
+def create_user():
+    clear()
+    print(Fore.CYAN + "=== Create New User ===" + Style.RESET_ALL)
+    first = input("First name: ").strip()
+    if not first:
+        print(Fore.RED + "First name is required." + Style.RESET_ALL)
+        time.sleep(1)
+        return
+    second = input("Second name (optional): ").strip() or None
+    utype = input("Type (P=Paid / F=Free) [F]: ").strip().upper() or "F"
+    if utype not in ("P", "F"):
+        print(Fore.RED + "Invalid type. Use P or F." + Style.RESET_ALL)
+        time.sleep(1)
+        return
+
+    spinner("Creating user...")
+    # Try DB function gen_user_id() first, fallback to timestamp
+    uid = scalar_function_call("SELECT gen_user_id()")
+    if not uid:
+        uid = f"USER-{int(time.time())}"
+
+    conn = get_connection()
+    if not conn:
+        print(Fore.RED + "Cannot create user - DB unavailable." + Style.RESET_ALL)
+        time.sleep(1)
+        return
+
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO `User` (user_id, first_name, second_name, type) VALUES (%s, %s, %s, %s)",
+            (uid, first, second, utype)
+        )
+        conn.commit()
+        print(Fore.GREEN + f"User created: {uid}" + Style.RESET_ALL)
+    except Error as e:
+        print(Fore.RED + "DB Error (create user):", e)
+    finally:
+        try:
+            cur.close()
+            conn.close()
+        except:
+            pass
+    pause_and_clear()
 
 
 # ---------- User flows (use stored procedures) ----------
@@ -234,30 +284,76 @@ def user_menu(user_id):
         clear()
         print(Fore.GREEN + f"===== Welcome, {user_id} =====" + Style.RESET_ALL)
         print("1) View my playlists")
-        print("2) Add new playlist")
-        print("3) Add songs to playlist")
-        print("4) Delete playlist")
-        print("5) View followed artists")
-        print("6) Follow/unfollow artist")
-        print("7) Logout")
+        print("2) View user info")
+        print("3) View songs in playlist")
+        print("4) Add new playlist")
+        print("5) Add songs to playlist")
+        print("6) Delete playlist")
+        print("7) View followed artists")
+        print("8) Follow/unfollow artist")
+        print("9) Logout")
         choice = input("Choose: ").strip()
         if choice == "1":
             view_playlists(user_id)
         elif choice == "2":
-            add_playlist(user_id)
+            view_user_info(user_id)
         elif choice == "3":
-            add_song_to_playlist(user_id)
+            view_songs_in_playlist(user_id)
         elif choice == "4":
-            delete_playlist(user_id)
+            add_playlist(user_id)
         elif choice == "5":
-            view_followed_artists(user_id)
+            add_song_to_playlist(user_id)
         elif choice == "6":
-            follow_unfollow(user_id)
+            delete_playlist(user_id)
         elif choice == "7":
+            view_followed_artists(user_id)
+        elif choice == "8":
+            follow_unfollow(user_id)
+        elif choice == "9":
             return
         else:
             print(Fore.RED + "Invalid choice!" + Style.RESET_ALL)
             time.sleep(1)
+
+def view_user_info(user_id):
+    """Show basic user row (calls GetUserById proc)."""
+    spinner("Loading user info...")
+    df = fetch_df(("GetUserById", (user_id,)), use_proc=True)
+    print_df(df, title=f"User info: {user_id}")
+
+
+def view_songs_in_playlist(user_id):
+    """Prompt for one of user's playlists and list songs inside it."""
+    spinner("Fetching playlists...")
+    p_df = fetch_df(("GetPlaylistsByUser", (user_id,)), use_proc=True)
+    if p_df is None or p_df.empty:
+        print(Fore.YELLOW + "You have no playlists." + Style.RESET_ALL)
+        time.sleep(1.2)
+        return
+
+    clear()
+    print(Fore.CYAN + "Your playlists:" + Style.RESET_ALL)
+    print(p_df.to_string(index=False))
+    pid = input("Enter playlist_id to view songs: ").strip()
+    if not pid:
+        print(Fore.RED + "Cancelled." + Style.RESET_ALL)
+        time.sleep(1)
+        return
+    if pid not in set(p_df['playlist_id'].astype(str)):
+        print(Fore.RED + "Invalid playlist id." + Style.RESET_ALL)
+        time.sleep(1)
+        return
+
+    spinner("Loading songs...")
+    q = """
+        SELECT s.song_id, s.name, s.genre
+        FROM SongsInPlaylist sip
+        JOIN Song s ON sip.song_id = s.song_id
+        WHERE sip.playlist_id = %s
+        ORDER BY s.name;
+    """
+    df = fetch_df(q, (pid,))
+    print_df(df, title=f"Songs in playlist {pid}")
 
 
 def view_playlists(user_id):
